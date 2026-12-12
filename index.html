@@ -333,6 +333,7 @@ const idStore = DEMO ? sessionStorage : localStorage;
    UTILIDADES
    ======================================================================= */
 const $app=document.getElementById('app'), $pause=document.getElementById('pause');
+const setApp=(...kids)=>$app.replaceChildren(...kids.flat().filter(k=>k!=null&&k!==false));
 function h(tag,props,...kids){
   const el=document.createElement(tag);
   for(const [k,v] of Object.entries(props||{})){
@@ -510,7 +511,7 @@ function landing(){
   const i=h('input',{class:'input',placeholder:'CÓDIGO',maxlength:'6',style:'text-transform:uppercase;letter-spacing:6px'});
   const go=()=>{if(i.value.trim())location.href=baseUrl+'?sala='+i.value.trim().toUpperCase();};
   i.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
-  $app.replaceChildren(
+  setApp(
     DEMO?h('div',{class:'demo'},'Modo demo (sin Firebase): funciona dentro de este navegador. Ideal para probar con varias pestañas.'):null,
     h('div',{class:'stage'},h('h1',{class:'big'},TITULO),
       h('button',{class:'btn big',onclick:()=>location.href=baseUrl+'?host=1&sala='+roomCode()},'📺 Crear sala (tele)'),
@@ -590,7 +591,7 @@ function shell(s,stageKids,extraLeft){
   $mainBtn=h('button',{class:'btn big',onclick:hostNext},mainLabel());
   if(s.t==='enjoy')$mainBtn.classList.add('hidden');
   const jump=h('select',{title:'Ir a…',onchange:e=>{goTo(+e.target.value);}},SLIDES.map((sl,i)=>h('option',{value:i,selected:i===((room.state||{}).idx||0)},`${i+1}. ${sl.label}`)));
-  $app.replaceChildren(
+  setApp(
     DEMO?h('div',{class:'demo'},'Modo demo: abre el link de jugador en otras pestañas de este navegador, o usa los bots 🤖.'):null,
     h('div',{class:'topbar'},
       h('div',{class:'title'},TITULO),
@@ -866,14 +867,14 @@ function playerRender(){
 function pshell(me,kids){
   const showMe=me&&me.person&&((room.state||{}).idx||0)>=2;
   const {tot}=computeTotals();
-  $app.replaceChildren(DEMO?h('div',{class:'demo'},'Modo demo'):null,
+  setApp(DEMO?h('div',{class:'demo'},'Modo demo'):null,
     h('div',{class:'pstage'},kids,
       showMe?h('div',{class:'pfoot'},h('span',{class:'me'},avatar(me.person,38),pname(me.person)),h('span',{},`${tot[me.person]} pts`)):null));
 }
 const center=(cls,...kids)=>h('div',{class:'pcenter '+(cls||'')},...kids);
 function buildPlayer(s,me){
   $pbtns=[];$ptimer=null;
-  if(!room.state){$app.replaceChildren(center('',h('div',{class:'emoji'},'🤔'),h('p',{class:'ptitle'},'No encontré la sala '+CODE),h('a',{href:baseUrl,style:'color:#fff;font-weight:800'},'Volver')));return;}
+  if(!room.state){setApp(center('',h('div',{class:'emoji'},'🤔'),h('p',{class:'ptitle'},'No encontré la sala '+CODE),h('a',{href:baseUrl,style:'color:#fff;font-weight:800'},'Volver')));return;}
   if(!me){
     const inp=h('input',{class:'input',placeholder:'Tu apodo',maxlength:'18',value:idStore.getItem('pnick')||''});
     const go=()=>{const n=inp.value.trim().slice(0,18);if(!n){inp.focus();return;}idStore.setItem('pnick',n);store.set(`${root}/players/${pid}`,{nick:n,at:store.now()});};

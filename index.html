@@ -27,6 +27,9 @@ body{font-family:'Nunito',system-ui,-apple-system,Segoe UI,sans-serif;color:#fff
 .topbar select option{color:#000}
 .pill{background:var(--soft);border-radius:999px;padding:6px 14px;font-weight:800;white-space:nowrap}
 .stage{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:12px 28px;gap:20px;text-align:center}
+.fit{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;width:100%}
+body.host #app{height:100vh;height:100dvh;min-height:0;overflow:hidden}
+body.host .stage{min-height:0;overflow:hidden}
 .bottombar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 20px;flex-wrap:wrap}
 .bottombar .left{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .demo{background:var(--gold);color:#3a2600;font-weight:800;padding:7px 16px;text-align:center;font-size:14px}
@@ -374,11 +377,12 @@ const roomCode=()=>Array.from(crypto.getRandomValues(new Uint8Array(4)),b=>'ABCD
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
 function shuffle(arr,rng){const a=arr.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(rng()*(i+1));[a[i],a[j]]=[a[j],a[i]];}return a;}
 const params=new URLSearchParams(location.search);
-const CODE=(params.get('sala')||'').toUpperCase().replace(/[^A-Z0-9]/g,'');
+const SALA_FIJA='HANNAH';  // sala única: todos entran con el mismo link
+const CODE=((params.get('sala')||SALA_FIJA)+'').toUpperCase().replace(/[^A-Z0-9]/g,'')||SALA_FIJA;
 const IS_HOST=params.has('host');
 const root=`rooms/${CODE}`;
 const baseUrl=location.origin+location.pathname;
-const joinUrl=baseUrl+'?sala='+CODE;
+const joinUrl=CODE===SALA_FIJA?baseUrl:baseUrl+'?sala='+CODE;
 let room={};
 function confetti(n=140,emojis){
   const cols=['#ef4767','#3f6fe0','#f0a414','#17a673','#fff','#c8337c'];
@@ -511,16 +515,6 @@ function remaining(st){return Math.max(0,TIEMPO_PREGUNTA-elapsed(st)/1000);}
 /* =======================================================================
    PORTADA (sin código de sala)
    ======================================================================= */
-function landing(){
-  const i=h('input',{class:'input',placeholder:'CÓDIGO',maxlength:'6',style:'text-transform:uppercase;letter-spacing:6px'});
-  const go=()=>{if(i.value.trim())location.href=baseUrl+'?sala='+i.value.trim().toUpperCase();};
-  i.addEventListener('keydown',e=>{if(e.key==='Enter')go();});
-  setApp(
-    DEMO?h('div',{class:'demo'},'Modo demo (sin Firebase): funciona dentro de este navegador. Ideal para probar con varias pestañas.'):null,
-    h('div',{class:'stage'},h('h1',{class:'big'},TITULO),
-      h('button',{class:'btn big',onclick:()=>location.href=baseUrl+'?host=1&sala='+roomCode()},'📺 Crear sala (tele)'),
-      h('div',{class:'muted',style:'font-weight:800;margin-top:10px'},'¿Vas a jugar? Escribe el código:'),i,h('button',{class:'btn',onclick:go},'Entrar')));
-}
 
 /* =======================================================================
    TELE (anfitriona)
@@ -581,13 +575,16 @@ function mainLabel(){
   return 'Siguiente ▶';
 }
 async function resetGame(){
-  if(!confirm('¿Reiniciar TODO el juego? Se borran apuestas, votos y puntos (los jugadores y sus asignaciones se mantienen).'))return;
-  await store.update(root,{state:{idx:0,paused:false},bets:null,answers:null,resolved:null,seed:Math.floor(Math.random()*1e9)});
+  if(!confirm('¿Reiniciar TODO el juego? Se borran apuestas, votos y puntos.'))return;
+  const alsoPlayers=confirm('¿Sacar también a todos los jugadores conectados?\n\nAceptar = empezar de cero (útil después de una prueba)\nCancelar = mantenerlos con sus asignaciones');
+  const patch={state:{idx:0,paused:false},bets:null,answers:null,resolved:null,seed:Math.floor(Math.random()*1e9)};
+  if(alsoPlayers)patch.players=null;
+  await store.update(root,patch);
 }
 function hostRender(){
   const st=room.state||{idx:0}; const s=curSlide();
   const key=[st.idx, s.t==='lobby'||s.t==='intro'||s.t==='welcome'?JSON.stringify(room.players||{}):'', s.t==='payout'||s.t==='final'?JSON.stringify([room.bets,room.answers,room.resolved]):''].join('|');
-  if(key!==hostKey){hostKey=key;buildHost(s,st);}
+  if(key!==hostKey){hostKey=key;buildHost(s,st);requestAnimationFrame(fitStage);setTimeout(fitStage,350);}
   updateHost(s,st);
   renderPause(!!st.paused,true);
 }
@@ -599,13 +596,12 @@ function shell(s,stageKids,extraLeft){
     DEMO?h('div',{class:'demo'},'Modo demo: abre el link de jugador en otras pestañas de este navegador, o usa los bots 🤖.'):null,
     h('div',{class:'topbar'},
       h('div',{class:'title'},TITULO),
-      h('span',{class:'pill'},'Sala '+CODE),
       h('span',{class:'pill',id:'pcount'},''),
       h('button',{class:'btn small ghost',title:'Menú para saltar a una pantalla (M)',onclick:()=>{menuOpen=!menuOpen;hostKey='';hostRender();}},'☰'),
       jump,
       h('button',{class:'btn small ghost',onclick:resetGame,title:'Reiniciar todo'},'🔁'),
       h('button',{class:'btn small ghost',onclick:fullscreen,title:'Pantalla completa (F)'},'⛶')),
-    h('div',{class:'stage'},stageKids),
+    h('div',{class:'stage'},h('div',{class:'fit'},stageKids)),
     h('div',{class:'bottombar'},
       h('div',{class:'left'},
         h('button',{class:'btn ghost',onclick:()=>goTo(((room.state||{}).idx||0)-1),title:'Atrás (←)'},'◀'),
@@ -629,7 +625,6 @@ function buildHost(s,st){
         h('div',{class:'scan'},
           h('h1',{class:'big',style:'font-size:clamp(40px,4.6vw,72px)'},'¡Escanea! 📱'),
           qr,
-          h('div',{class:'scancode'},'Código: ',h('b',{},CODE)),
           h('div',{class:'scanlink'},joinUrl),
           DEMO?h('a',{href:joinUrl,target:'_blank',style:'color:#ffd34d;font-weight:800'},'➕ Abrir un jugador de prueba'):null),
         h('img',{src:window.BIENVENIDA,alt:'',class:'welcomeimg'})),
@@ -820,8 +815,20 @@ function updateHost(s,st){
   const v=document.getElementById('votes');
   if(v&&s.t==='question'){const n=PLAYERS.filter(p=>ansFor(s.r)[p]).length;v.firstChild.textContent=n;v.lastChild.textContent=` de ${PLAYERS.length} votaron`;v.classList.toggle('all',n>=PLAYERS.length);}
   if($mainBtn)$mainBtn.textContent=mainLabel();
+  fitStage();
   hostTick();
 }
+function fitStage(){
+  const st=document.querySelector('body.host .stage'), f=st&&st.firstElementChild; if(!f)return;
+  f.style.zoom=1;
+  const cs=getComputedStyle(st);
+  const availH=st.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom);
+  const availW=st.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight);
+  const r=Math.min(1,availH/f.scrollHeight,availW/f.scrollWidth);
+  f.style.zoom=r<1?String(Math.max(.35,r*0.98)):'';
+}
+window.addEventListener('resize',()=>fitStage());
+document.addEventListener('fullscreenchange',()=>setTimeout(fitStage,100));
 function hostTick(){
   const st=room.state; const t=document.getElementById('timer'); const s=curSlide();
   if(!st||!t||s.t!=='question')return;
@@ -879,7 +886,7 @@ function pshell(me,kids){
 const center=(cls,...kids)=>h('div',{class:'pcenter '+(cls||'')},...kids);
 function buildPlayer(s,me){
   $pbtns=[];$ptimer=null;
-  if(!room.state){setApp(center('',h('div',{class:'emoji'},'🤔'),h('p',{class:'ptitle'},'No encontré la sala '+CODE),h('a',{href:baseUrl,style:'color:#fff;font-weight:800'},'Volver')));return;}
+  if(!room.state){setApp(center('',h('div',{class:'emoji'},'⏳'),h('p',{class:'ptitle'},'Todavía no empieza'),h('div',{style:'font-weight:800;opacity:.85'},'Espera a que Hannah abra el juego… esta pantalla se actualiza sola')));return;}
   if(!me){
     const inp=h('input',{class:'input',placeholder:'Tu apodo',maxlength:'18',value:idStore.getItem('pnick')||''});
     const go=()=>{const n=inp.value.trim().slice(0,18);if(!n){inp.focus();return;}idStore.setItem('pnick',n);store.set(`${root}/players/${pid}`,{nick:n,at:store.now()});};
@@ -975,7 +982,7 @@ function playerTick(){
 }
 
 /* Arranque */
-if(!CODE)landing(); else if(IS_HOST)hostInit(); else playerInit();
+if(IS_HOST){document.body.classList.add('host');hostInit();} else playerInit();
 </script>
 </body>
 </html>

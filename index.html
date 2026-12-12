@@ -399,7 +399,7 @@ const STAGE_CARDS={
 };
 function awardSteps(a){return 1+a.places.filter(p=>p.pos!==1).length+2;}
 const SLIDES=(()=>{
-  const S=[{t:'welcome',label:'Bienvenida'},{t:'lobby',label:'Inicio · unirse y asignar'},{t:'intro',label:'Presentación de jugadores'}];
+  const S=[{t:'lobby',label:'Inicio · unirse y asignar'},{t:'welcome',label:'Bienvenida'},{t:'intro',label:'Presentación de jugadores'}];
   let last=null;
   ROUNDS.forEach((q,r)=>{
     const st=q.cat==='bonus'?'bonus':'etapa1';
@@ -521,7 +521,7 @@ function landing(){
 /* =======================================================================
    TELE (anfitriona)
    ======================================================================= */
-let hostKey='', $mainBtn=null;
+let hostKey='', $mainBtn=null, menuOpen=false;
 async function hostInit(){
   if(!(await store.get(root+'/state')))
     await store.set(root,{seed:Math.floor(Math.random()*1e9),state:{idx:0,paused:false},created:store.now()});
@@ -533,6 +533,7 @@ async function hostInit(){
     if(e.key==='ArrowLeft')goTo(((room.state||{}).idx||0)-1);
     if(e.key==='p'||e.key==='P')togglePause();
     if(e.key==='f'||e.key==='F')fullscreen();
+    if(e.key==='m'||e.key==='M'){menuOpen=!menuOpen;hostKey='';hostRender();}
   });
 }
 const setState=patch=>store.update(root+'/state',patch);
@@ -558,8 +559,8 @@ function hostNext(){goTo(((room.state||{}).idx||0)+1);}
 function mainLabel(){
   const s=curSlide(), n=SLIDES[((room.state||{}).idx||0)+1];
   switch(s.t){
-    case 'welcome':return 'Empezar ▶';
-    case 'lobby':return 'Presentar jugadores ▶';
+    case 'lobby':return 'Continuar ▶';
+    case 'welcome':return 'Presentar jugadores ▶';
     case 'intro':return 'Empezar ▶';
     case 'card':return s.stage==='final'?'Revelar 3.er lugar 🥉':'Continuar ▶';
     case 'bet':return 'Cerrar apuestas y ver pregunta ▶';
@@ -590,13 +591,14 @@ function hostRender(){
 function shell(s,stageKids,extraLeft){
   $mainBtn=h('button',{class:'btn big',onclick:hostNext},mainLabel());
   if(s.t==='enjoy')$mainBtn.classList.add('hidden');
-  const jump=h('select',{title:'Ir a…',onchange:e=>{goTo(+e.target.value);}},SLIDES.map((sl,i)=>h('option',{value:i,selected:i===((room.state||{}).idx||0)},`${i+1}. ${sl.label}`)));
+  const jump=h('select',{title:'Ir a…',class:menuOpen?'':'hidden',onchange:e=>{menuOpen=false;hostKey='';goTo(+e.target.value);}},SLIDES.map((sl,i)=>h('option',{value:i,selected:i===((room.state||{}).idx||0)},`${i+1}. ${sl.label}`)));
   setApp(
     DEMO?h('div',{class:'demo'},'Modo demo: abre el link de jugador en otras pestañas de este navegador, o usa los bots 🤖.'):null,
     h('div',{class:'topbar'},
       h('div',{class:'title'},TITULO),
       h('span',{class:'pill'},'Sala '+CODE),
       h('span',{class:'pill',id:'pcount'},''),
+      h('button',{class:'btn small ghost',title:'Menú para saltar a una pantalla (M)',onclick:()=>{menuOpen=!menuOpen;hostKey='';hostRender();}},'☰'),
       jump,
       h('button',{class:'btn small ghost',onclick:resetGame,title:'Reiniciar todo'},'🔁'),
       h('button',{class:'btn small ghost',onclick:fullscreen,title:'Pantalla completa (F)'},'⛶')),
@@ -626,8 +628,7 @@ function buildHost(s,st){
           h('div',{class:'code'},CODE),h('div',{class:'link'},joinUrl),
           DEMO?h('a',{href:joinUrl,target:'_blank',style:'color:#ffd34d;font-weight:800;display:inline-block;margin-top:8px'},'➕ Abrir un jugador de prueba (nueva pestaña)'):null)),
       h('div',{class:'sub',style:'font-size:20px'},'Asigna a cada apodo su persona real 👇'),
-      h('div',{class:'assign',id:'assign'}),
-      h('div',{class:'roster',id:'roster'})
+      h('div',{class:'assign',id:'assign'})
     ],botsButton('🤖 Agregar bots',addBots));
     if(window.QRCode)new QRCode(qr,{text:joinUrl,width:200,height:200,correctLevel:QRCode.CorrectLevel.M});
     else qr.append(h('div',{style:'color:#000;line-height:1.3;padding:16px;font-weight:800'},'QR no disponible'));
@@ -797,14 +798,12 @@ function updateHost(s,st){
     const taken=new Set(Object.values(players).map(p=>p&&p.person).filter(Boolean));
     const ids=Object.keys(players).sort((a,b)=>(players[a].at||0)-(players[b].at||0));
     as.replaceChildren(...(ids.length?ids.map(pid=>{const p=players[pid];
-      return h('div',{class:'jchip'+(p.person?' ok':'')},p.person?avatar(p.person,40):null,'“'+p.nick+'”',
+      return h('div',{class:'jchip'+(p.person?' ok':'')},'“'+p.nick+'”',
         h('select',{onchange:e=>store.update(`${root}/players/${pid}`,{person:e.target.value||null})},
           h('option',{value:''},'— ¿quién es? —'),
           PLAYERS.map(id=>h('option',{value:id,selected:p.person===id,disabled:taken.has(id)&&p.person!==id},pname(id)+(taken.has(id)&&p.person!==id?' (ya asignado)':'')))),
         h('button',{class:'x',title:'Sacar',onclick:()=>{if(confirm('¿Sacar a '+p.nick+'?'))store.remove(`${root}/players/${pid}`);}},'×'));
     }):[h('div',{class:'muted',style:'font-weight:800;font-size:22px'},'Esperando que se unan…')]));
-    const ro=document.getElementById('roster');
-    ro.replaceChildren(...PLAYERS.map(id=>h('div',{class:'rost'+(taken.has(id)?'':' missing')},avatar(id,64),pname(id))));
   }
   // bets
   const bg=document.getElementById('betgrid');
@@ -882,12 +881,12 @@ function buildPlayer(s,me){
     pshell(null,center('',h('div',{class:'emoji'},'🎄'),h('p',{class:'ptitle'},TITULO),h('div',{style:'font-weight:800;opacity:.8'},'Elige un apodo (el que quieras)'),inp,h('button',{class:'btn big',onclick:go},'¡Entrar!')));
     setTimeout(()=>inp.focus(),100);return;
   }
-  if(!me.person){pshell(me,center('',h('div',{class:'emoji'},'👀'),h('p',{class:'ptitle'},`¡Hola, ${me.nick}!`),h('div',{style:'font-weight:800;opacity:.85'},'Espera a que Hannah te reconozca…')));return;}
+  if(!me.person){pshell(me,center('',h('img',{src:window.BIENVENIDA,alt:'',style:'width:100%;max-width:360px;border-radius:18px'}),h('p',{class:'ptitle'},`¡Hola, ${me.nick}!`),h('div',{style:'font-weight:800;opacity:.85'},'Espera a que Hannah te reconozca…')));return;}
   const P=me.person; const {tot,results}=computeTotals();
   const tv=(emoji,title,sub)=>pshell(me,center('',h('div',{class:'emoji'},emoji),h('p',{class:'ptitle'},title),sub?h('div',{style:'font-weight:800;opacity:.85'},sub):null));
   switch(s.t){
     case 'welcome': return pshell(me,center('',h('img',{src:window.BIENVENIDA,alt:'',style:'width:100%;max-width:360px;border-radius:18px'}),h('p',{class:'ptitle'},'¡Ya estás dentro!'),h('div',{style:'font-weight:800;opacity:.85'},'Mira la tele 📺')));
-    case 'lobby': return tv('✅','¡Listo, ya estás!','Espera a que estén todos y mira la tele 📺');
+    case 'lobby': return pshell(me,center('',h('img',{src:window.BIENVENIDA,alt:'',style:'width:100%;max-width:360px;border-radius:18px'}),h('p',{class:'ptitle'},'¡Ya estás dentro!'),h('div',{style:'font-weight:800;opacity:.85'},'Espera a que estén todos y mira la tele 📺')));
     case 'intro': return pshell(me,center('',avatar(P,150),h('p',{class:'ptitle'},`Eres ${pname(P)}`),h('div',{style:'font-size:26px;font-weight:900'},`Empiezas con ${tot[P]} pts`)));
     case 'card': return tv('📺','Mira la tele','');
     case 'bet': return betView(s.r,me,tot[P]);
